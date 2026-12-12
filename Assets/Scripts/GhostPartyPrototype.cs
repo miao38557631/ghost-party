@@ -130,6 +130,15 @@ public sealed class GhostPartyPrototype : MonoBehaviour
     [SerializeField] float interactionRange = 2.0f;
     [SerializeField] float beatBpm = 112f;
     [SerializeField, Range(0.05f, 1f)] float bgmVolume = 0.34f;
+    [Header("Slap sound")]
+    [SerializeField, Tooltip("Optional recorded slap. Empty uses a generated placeholder sound.")] AudioClip slapSound;
+    [SerializeField, Range(0f, 1f)] float slapVolume = 0.7f;
+    [Header("Dizzy stars")]
+    [SerializeField, Tooltip("Optional first star PNG imported as Sprite. A generated star is used until assigned.")] Sprite dizzyStarA;
+    [SerializeField, Tooltip("Optional second star PNG imported as Sprite.")] Sprite dizzyStarB;
+    [SerializeField, Range(0.2f, 2f)] float dizzyStarRevolutionsPerSecond = 0.85f;
+    [SerializeField, Range(0.05f, 0.6f)] float dizzyStarRadius = 0.28f;
+    [SerializeField, Range(0f, 0.8f)] float dizzyStarHeight = 0.34f;
     [SerializeField, Range(0.08f, 0.40f)] float beatTolerance = 0.34f;
     [SerializeField, Range(0.30f, 0.49f)] float easyBeatTolerance = 0.46f;
     [SerializeField, Min(1)] int normalMissesPerEscapeSegment = 2;
@@ -151,7 +160,10 @@ public sealed class GhostPartyPrototype : MonoBehaviour
     SpineCurtainDragIK curtainVisual;
     [SerializeField] bool tutorialFirstTapOnly;
     [SerializeField, Min(0.1f)] float npcAttractionRadius = 8f;
-    [SerializeField] float guestSpotXOffset = 2f;
+    [SerializeField, Tooltip("Offset used only by the standalone tutorial scene.")]
+    float guestSpotXOffset = 2f;
+    [SerializeField, Tooltip("X/Z are world-axis offsets from the Curtain position. Y adjusts the NPC's current standing height.")]
+    Vector3 curtainGuestOffset = new Vector3(0.5f, 0f, -0.5f);
     public SpineCurtainDragIK CurtainVisual => curtainVisual;
     [SerializeField] Transform ghost;
     Transform curtain, guest, guestHead;
@@ -189,6 +201,8 @@ public sealed class GhostPartyPrototype : MonoBehaviour
     double lastEscapeCountedBeat = double.NaN;
     float feedbackUntil;
     AudioSource music;
+    AudioSource slapAudio;
+    AudioClip generatedSlapSound;
     BeatClock beatClock;
     Vector3 exploreGhostPos = new Vector3(-4.6f, 0.38f, -1.5f);
     Vector3 guestHome = new Vector3(2.6f, 0.62f, 1.2f);
@@ -225,6 +239,7 @@ public sealed class GhostPartyPrototype : MonoBehaviour
     float actionImpactUntil;
     Vector3 curtainGuestSpot = new Vector3(2.6f, 0.62f, 2.9f);
     float approachStartedAt = -1f;
+    bool guestReachedCurtain;
     const float ApproachDurationSeconds = 1.15f;
     float stageStartedAt;
     Vector3 gestureStart;
@@ -609,6 +624,10 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         music.playOnAwake = false;
         music.spatialBlend = 0f;
         music.volume = bgmVolume;
+        slapAudio = go.AddComponent<AudioSource>();
+        slapAudio.playOnAwake = false;
+        slapAudio.spatialBlend = 0f;
+        generatedSlapSound = CreateGeneratedSlapSound();
 
         // 8 bars / 32 quarter notes: the clip length is an exact multiple of the same beat clock.
         const int sampleRate = 44100;
@@ -694,6 +713,38 @@ public sealed class GhostPartyPrototype : MonoBehaviour
     {
         float value = Mathf.Sin(index * 12.9898f) * 43758.5453f;
         return (value - Mathf.Floor(value)) * 2f - 1f;
+    }
+
+    static AudioClip CreateGeneratedSlapSound()
+    {
+        const int sampleRate = 44100;
+        int sampleCount = Mathf.RoundToInt(sampleRate * 0.16f);
+        var clip = AudioClip.Create("CurtainSlap_Placeholder", sampleCount, 1, sampleRate, false);
+        var data = new float[sampleCount];
+        float filteredNoise = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = i / (float)sampleRate;
+            float noise = DeterministicNoise(i + 19071);
+            filteredNoise += (noise - filteredNoise) * 0.18f;
+            float crack = (noise - filteredNoise) * Mathf.Exp(-t * 58f) * 0.72f;
+            float bodyFrequency = Mathf.Lerp(180f, 95f, Mathf.Clamp01(t * 12f));
+            float body = Mathf.Sin(2f * Mathf.PI * bodyFrequency * t) * Mathf.Exp(-t * 31f) * 0.32f;
+            float secondTap = t > 0.018f
+                ? noise * Mathf.Exp(-(t - 0.018f) * 85f) * 0.17f : 0f;
+            data[i] = Mathf.Clamp((crack + body + secondTap) * Mathf.Min(1f, t * 3500f), -0.9f, 0.9f);
+        }
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    void PlaySlapSound()
+    {
+        if (slapAudio == null) return;
+        AudioClip clip = slapSound != null ? slapSound : generatedSlapSound;
+        if (clip == null) return;
+        slapAudio.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
+        slapAudio.PlayOneShot(clip, slapVolume);
     }
 
     void BuildHud()
@@ -839,6 +890,8 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         cue.curtainVisual = curtainVisual;
         cue.usingGamepad = GhostInput.UsingGamepad;
         cue.english = language == Language.English;
+        cue.beatPopScale = beatClock == null ? 1f :
+            RhythmAccent.CuePopScale(beatClock.BeatIndex, beatClock.SecondsPerBeat);
         cue.exitHint = cue.usingGamepad ? T("B 退出", "B to exit") : T("Esc 退出", "Esc to exit");
         if (mode != Mode.Closeup)
         {
@@ -1127,6 +1180,11 @@ public sealed class GhostPartyPrototype : MonoBehaviour
     void EscapeCurtain()
     {
         GhostInput.StopHaptics();
+        if (guestActor != null)
+        {
+            guestActor.SetCurtainSpin(0f);
+            guestActor.StopDizzyStars();
+        }
         guestLaunchOrigin = guest.position;
         guestLaunchRotation = guest.rotation;
         guestLaunchScale = guest.localScale;
@@ -1136,7 +1194,7 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         ResetGestureState();
         stage = PrankStage.Escaped;
         stageStartedAt = Time.time;
-        guestLeaveAt = Time.time + 0.6f;
+        guestLeaveAt = embeddedInLevel ? -1f : Time.time + 0.6f;
         retryMessage = "";
         if (inputCueIcon != null) inputCueIcon.text = "";
         ShowFeedback(T("NPC 挣脱了！", "NPC broke free!"), new Color(1f, 0.65f, 0.3f));
@@ -1379,7 +1437,7 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         // Let nearby NPCs keep roaming through the first two taps. The nearest
         // one is chosen and locked only when the automatic approach begins.
         // The possessed ghost stays at its collision-safe exploration position while Visual is hidden.
-        vignette.color = new Color(0.05f, 0.02f, 0.12f, 0.35f);
+        vignette.color = new Color(0.05f, 0.02f, 0.12f, 0f);
         title.text = T("窗帘恶作剧 · 特写", "Curtain Prank · Close-up");
         ShowFeedback(T("进入特写", "Entering close-up"), new Color(0.55f, 0.95f, 1f));
     }
@@ -1403,8 +1461,10 @@ public sealed class GhostPartyPrototype : MonoBehaviour
             }
             if (nearest == null) return false; // Wait until an NPC enters the attraction circle.
             NpcNavMover navigator = nearest.GetComponent<NpcNavMover>();
-            if (guestNavigator != null && guestNavigator != navigator && !guestNavigator.Agent.enabled)
+            if (guestNavigator != null && guestNavigator != navigator &&
+                !guestReachedCurtain && !guestNavigator.Agent.enabled)
                 guestNavigator.ResumeNavigation();
+            if (guest != nearest.transform) guestReachedCurtain = false;
             guestActor = nearest;
             guest = nearest.transform;
             guestNavigator = navigator;
@@ -1412,6 +1472,8 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         guestHome = guest.position;
         guestScaleHome = guest.localScale;
         guestActor.EnsureInitialized(cam);
+        guestActor.StopDizzyStars();
+        guestActor.SetSkin("npc1");
         guestHead = guestActor.Head;
         if (guestHead != null)
         {
@@ -1419,10 +1481,10 @@ public sealed class GhostPartyPrototype : MonoBehaviour
             guestHeadScaleHome = guestHead.localScale;
         }
         if (embeddedInLevel)
-        {
-            curtainGuestSpot = curtainHome + Vector3.right * guestSpotXOffset;
-            curtainGuestSpot.y = guestHome.y;
-        }
+            curtainGuestSpot = new Vector3(
+                curtainHome.x + curtainGuestOffset.x,
+                guestHome.y + curtainGuestOffset.y,
+                curtainHome.z + curtainGuestOffset.z);
         if (guestNavigator != null) guestNavigator.SuspendNavigation();
         return true;
     }
@@ -1483,6 +1545,15 @@ public sealed class GhostPartyPrototype : MonoBehaviour
                 if (approachStartedAt < 0f)
                 {
                     if (!SelectNearestGuest()) return;
+                    if (guestReachedCurtain)
+                    {
+                        guest.position = curtainGuestSpot;
+                        if (guestHead != null) guestHead.position = guest.position + new Vector3(0f, 0.88f, 0f);
+                        guestActor.SetWalking(false);
+                        FaceGuestTowardCurtain();
+                        AdvanceCurtainStep();
+                        return;
+                    }
                     approachStartedAt = Time.time;
                     guestActor.SetWalking(true);
                 }
@@ -1490,7 +1561,13 @@ public sealed class GhostPartyPrototype : MonoBehaviour
                     Mathf.Clamp01((Time.time - approachStartedAt) / ApproachDurationSeconds));
                 guest.position = Vector3.Lerp(guestHome, curtainGuestSpot, approach);
                 if (guestHead != null) guestHead.position = guest.position + new Vector3(0f, 0.88f, 0f);
-                if (approach >= 1f) { guestActor.SetWalking(false); AdvanceCurtainStep(); }
+                if (approach >= 1f)
+                {
+                    guestReachedCurtain = true;
+                    guestActor.SetWalking(false);
+                    FaceGuestTowardCurtain();
+                    AdvanceCurtainStep();
+                }
                 return;
             }
             if (beatClock.BeatIndex >= curtainTargetBeat) AdvanceCurtainStep();
@@ -1643,11 +1720,21 @@ public sealed class GhostPartyPrototype : MonoBehaviour
                     curtainVisual.CompleteGameplayDrag(route.gestureTarget, cam);
                 }
             }
+            bool slapHit = lastPerformedAction == CurtainAction.DragRight || lastPerformedAction == CurtainAction.DragDown ||
+                lastPerformedAction == CurtainAction.SwipeLeft || lastPerformedAction == CurtainAction.SwipeRight ||
+                lastPerformedAction == CurtainAction.ThrowRightRelease;
             GhostInput.RhythmCue cue = lastPerformedAction == CurtainAction.Tap ? GhostInput.RhythmCue.Tap :
-                lastPerformedAction == CurtainAction.SwipeLeft || lastPerformedAction == CurtainAction.SwipeRight ? GhostInput.RhythmCue.Impact :
+                slapHit && lastPerformedAction != CurtainAction.ThrowRightRelease ? GhostInput.RhythmCue.Impact :
                 lastPerformedAction == CurtainAction.Hold ? GhostInput.RhythmCue.Hold :
                 lastPerformedAction == CurtainAction.ThrowRightRelease ? GhostInput.RhythmCue.Finisher : GhostInput.RhythmCue.Direction;
             GhostInput.ConfirmRhythmHit(gestureGamepad, cue);
+            if (slapHit)
+            {
+                if (guestActor != null)
+                    guestActor.PlaySlapFaceFlip(lastPerformedAction == CurtainAction.DragDown ||
+                        lastPerformedAction == CurtainAction.SwipeLeft ? -1 : 1);
+                PlaySlapSound();
+            }
             actionImpactUntil = Time.time + 0.24f;
             TriggerCameraImpact(lastPerformedAction);
             if (keepHolding)
@@ -1715,7 +1802,9 @@ public sealed class GhostPartyPrototype : MonoBehaviour
 
     void AdvanceCurtainStep()
     {
+        bool finishedSpin = curtainStep < PlanCount && PlanAction(curtainStep) == CurtainAction.AutoWrapComplete;
         curtainStep++;
+        if (finishedSpin && guestActor != null) guestActor.SetCurtainSpin(0f);
         if (curtainStep >= PlanCount)
         {
             CompletePrank();
@@ -1728,6 +1817,16 @@ public sealed class GhostPartyPrototype : MonoBehaviour
             curtainTargetBeat = beatClock.NextWholeBeat(1);
         else
             curtainTargetBeat += PlanDuration(curtainStep);
+        if (PlanAction(curtainStep) == CurtainAction.AutoWrapComplete && guestActor != null)
+        {
+            guest.position = curtainGuestSpot;
+            guest.rotation = Quaternion.identity;
+            guest.localScale = guestScaleHome;
+            guestActor.SetSkin("npc1-1");
+            guestActor.BeginCurtainSpin();
+            guestActor.StartDizzyStars(dizzyStarA, dizzyStarB,
+                dizzyStarRevolutionsPerSecond, dizzyStarRadius, dizzyStarHeight);
+        }
         // Publish the next operation before the next rendered frame. The
         // previous successful animation can finish independently of the cue.
         UpdateStageHud();
@@ -1736,7 +1835,8 @@ public sealed class GhostPartyPrototype : MonoBehaviour
 
     void CompletePrank()
     {
-        stage = PrankStage.Complete; stageStartedAt = Time.time; ShowFeedback(T("成功命中！", "Perfect hit!"), new Color(0.35f, 1f, 0.52f)); prompt.text = T("成功！客人被吓跑了", "Success! The guest runs away"); status.text = T("返回探索视角……", "Returning to exploration…"); guestLeaveAt = Time.time + 0.6f;
+        if (guestActor != null) guestActor.SetCurtainSpin(0f);
+        stage = PrankStage.Complete; stageStartedAt = Time.time; ShowFeedback(T("成功命中！", "Perfect hit!"), new Color(0.35f, 1f, 0.52f)); prompt.text = embeddedInLevel ? T("成功！客人被抽飞", "Success! The guest was launched") : T("成功！客人被吓跑了", "Success! The guest runs away"); status.text = T("返回探索视角……", "Returning to exploration…"); guestLeaveAt = embeddedInLevel ? -1f : Time.time + 0.6f;
         if (inputCueIcon != null) inputCueIcon.text = "";
         guestLaunchOrigin = guest.position;
         guestLaunchRotation = guest.rotation;
@@ -1744,11 +1844,17 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         curtainLaunchOrigin = curtain.position;
         curtainLaunchRotation = curtain.rotation;
         curtainLaunchScale = curtain.localScale;
-        vignette.color = new Color(0.05f, 0.02f, 0.12f, 0.18f);
+        vignette.color = new Color(0.05f, 0.02f, 0.12f, 0f);
     }
 
     void ReturnToExplore()
     {
+        if (guestActor != null)
+        {
+            guestActor.StopSlapFaceFlip();
+            guestActor.SetCurtainSpin(0f);
+            if (stage != PrankStage.Complete) guestActor.StopDizzyStars();
+        }
         GhostInput.StopHaptics();
         motionFinishPending = motionSessionActive;
         ResetGestureState();
@@ -1759,7 +1865,25 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         if (embeddedInLevel && EmbeddedPrankFinished != null) EmbeddedPrankFinished();
         if (inputCueIcon != null) inputCueIcon.text = "";
         if (guestHead != null) guestHead.localScale = guestHeadScaleHome;
-        if (embeddedInLevel && guestNavigator != null && guestNavigator.enabled)
+        if (embeddedInLevel && stage == PrankStage.Complete && guest != null)
+        {
+            guest.gameObject.SetActive(false);
+            guestNavigator = null;
+            guestReachedCurtain = false;
+            guestLeaveAt = -1f;
+        }
+        else if (embeddedInLevel && guestReachedCurtain && guest != null)
+        {
+            guest.position = curtainGuestSpot;
+            guest.rotation = Quaternion.identity;
+            guest.localScale = guestScaleHome;
+            if (guestActor != null) guestActor.SetWalking(false);
+            FaceGuestTowardCurtain();
+            if (guestNavigator != null && guestNavigator.enabled && guestNavigator.Agent.enabled)
+                guestNavigator.SuspendNavigation();
+            guestLeaveAt = -1f;
+        }
+        else if (embeddedInLevel && guestNavigator != null && guestNavigator.enabled)
         {
             bool returningAfterPrank = guestLeaveAt > 0f;
             guest.rotation = Quaternion.identity;
@@ -1796,6 +1920,12 @@ public sealed class GhostPartyPrototype : MonoBehaviour
 
     void ResetPrank()
     {
+        if (guestActor != null)
+        {
+            guestActor.StopSlapFaceFlip();
+            guestActor.SetCurtainSpin(0f);
+            guestActor.StopDizzyStars();
+        }
         GhostInput.StopHaptics();
         if (gameplayUI != null) gameplayUI.ClearPlayerFeedback();
         StartMotionSession();
@@ -1816,16 +1946,18 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         curtain.position = curtainHome;
         curtain.rotation = curtainRotationHome;
         if (!embeddedInLevel) guest.position = guestHome;
+        else if (guestReachedCurtain) guest.position = curtainGuestSpot;
         guest.rotation = Quaternion.identity;
         guest.localScale = guestScaleHome;
         guestActor.SetWalking(false);
         if (guestHead != null)
         {
-            guestHead.position = guestHeadHome;
+            guestHead.position = embeddedInLevel && guestReachedCurtain
+                ? guest.position + new Vector3(0f, 0.88f, 0f) : guestHeadHome;
             guestHead.rotation = Quaternion.identity;
             guestHead.localScale = guestHeadScaleHome;
         }
-        vignette.color = new Color(0.05f, 0.02f, 0.12f, 0.35f);
+        vignette.color = new Color(0.05f, 0.02f, 0.12f, 0f);
         ShowFeedback(T("恶作剧已重置", "Prank reset"), new Color(0.55f, 0.95f, 1f));
     }
 
@@ -1846,6 +1978,14 @@ public sealed class GhostPartyPrototype : MonoBehaviour
             : new Vector3(7.4f, guestLaunchOrigin.y, guestLaunchOrigin.z);
     }
 
+    void FaceGuestTowardCurtain()
+    {
+        if (guestActor == null || guest == null) return;
+        Vector3 toCurtain = curtainHome - guest.position;
+        Vector3 screenRight = cam != null ? cam.transform.right : Vector3.right;
+        guestActor.SetFacingLeft(Vector3.Dot(toCurtain, screenRight) < 0f);
+    }
+
     void UpdatePrankVisuals()
     {
         if (mode != Mode.Closeup || curtain == null || guest == null) return;
@@ -1857,7 +1997,8 @@ public sealed class GhostPartyPrototype : MonoBehaviour
         if (stage == PrankStage.CurtainSequence && curtainStep < PlanCount)
         {
             CurtainAction action = PlanAction(curtainStep);
-            if (Time.time < actionImpactUntil) action = lastPerformedAction;
+            if (action != CurtainAction.AutoWrapComplete && Time.time < actionImpactUntil)
+                action = lastPerformedAction;
             // Manual actions use their own full rise-and-fall curve, ending at
             // rest exactly when the impact window closes. Tying this pose to
             // the looped beat phase made it snap back midway through a swipe.
@@ -1905,8 +2046,10 @@ public sealed class GhostPartyPrototype : MonoBehaviour
                 case CurtainAction.AutoWrapComplete:
                     curtain.position += new Vector3(-0.48f, -0.16f, 0f);
                     curtain.localScale = Vector3.Scale(curtainScaleHome, new Vector3(1.12f, 0.94f, 1f));
-                    guestScale = 0.90f;
-                    guestTilt = Mathf.Sin(closeupPulse * 8f) * 3f;
+                    // Keep the guest root at the curtain spot and turn the artwork
+                    // around its visual center over the automatic beat.
+                    if (guestActor != null)
+                        guestActor.SetCurtainSpin(360f * Mathf.SmoothStep(0f, 1f, stepProgress));
                     break;
                 case CurtainAction.DragRight:
                     curtain.position += new Vector3(-0.48f * pull, 0.04f * pull, 0f);
@@ -1962,6 +2105,8 @@ public sealed class GhostPartyPrototype : MonoBehaviour
             guest.position += Vector3.up * Mathf.Sin(launch * Mathf.PI) * 1.0f;
             guest.rotation = Quaternion.Slerp(guestLaunchRotation, Quaternion.Euler(0f, 0f, 55f), launch);
             guest.localScale = Vector3.Lerp(guestLaunchScale, guestScaleHome * 0.72f, launch);
+            if (embeddedInLevel && elapsed >= 1.15f && guest.gameObject.activeSelf)
+                guest.gameObject.SetActive(false);
             // The final slap still plays while the guest launches, starting
             // from the actual pose instead of resetting at the stage boundary.
             float finish = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / 0.24f));
@@ -1971,6 +2116,12 @@ public sealed class GhostPartyPrototype : MonoBehaviour
             curtain.rotation = Quaternion.Slerp(curtainLaunchRotation, curtainRotationHome, finish)
                 * Quaternion.Euler(0f, 0f, 18f * slap);
             curtain.localScale = Vector3.Lerp(curtainLaunchScale, curtainScaleHome, finish);
+        }
+        else if (stage == PrankStage.Escaped && embeddedInLevel && guestReachedCurtain)
+        {
+            guest.position = curtainGuestSpot;
+            guest.rotation = Quaternion.identity;
+            guest.localScale = guestScaleHome;
         }
         else if (stage == PrankStage.Escaped)
         {

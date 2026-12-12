@@ -338,6 +338,8 @@ public sealed class GhostInput : MonoBehaviour
         switch (code)
         {
             case KeyCode.Space: return keyboard.spaceKey;
+            case KeyCode.LeftShift: return keyboard.leftShiftKey;
+            case KeyCode.RightShift: return keyboard.rightShiftKey;
             case KeyCode.Escape: return keyboard.escapeKey;
             case KeyCode.LeftArrow: return keyboard.leftArrowKey;
             case KeyCode.RightArrow: return keyboard.rightArrowKey;

@@ -50,6 +50,9 @@ public sealed class GhostPlayerVisual : MonoBehaviour
     float displayedWorldY;
     float visualVerticalVelocity;
     float verticalPoseOffset;
+    float opacity = 1f;
+    float spriteBaseAlpha = 1f;
+    float spineBaseAlpha = 1f;
     bool visualHeightInitialized;
     public bool FacingRight { get; private set; } = true;
     public bool IsMoving { get; private set; }
@@ -59,6 +62,7 @@ public sealed class GhostPlayerVisual : MonoBehaviour
     {
         animator = GetComponent<Animator>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        if (spriteRenderer != null) spriteBaseAlpha = spriteRenderer.color.a;
         if (useSpineVisual) CreateSpineVisual();
         ApplyFacing();
     }
@@ -82,7 +86,11 @@ public sealed class GhostPlayerVisual : MonoBehaviour
             return;
         }
         spine = animation;
+        spineBaseAlpha = spine.Skeleton.GetColor().a;
         spineTransform = instance.transform;
+        spineRenderer = instance.GetComponent<Renderer>();
+        if (spineRenderer != null)
+            spineRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.BlendProbes;
         // Natural world height of the skeleton at local scale 1 (the asset import scale affects it).
         float dataHeight = Mathf.Max(0.0001f, spine.Skeleton.Data.Height);
         float importScale = Mathf.Max(0.00001f, Mathf.Abs(spineSkeletonData.scale));
@@ -94,6 +102,28 @@ public sealed class GhostPlayerVisual : MonoBehaviour
 
     // Temporary presentation offset in world units, independent of the player motor.
     public void SetVerticalPoseOffset(float offset) { verticalPoseOffset = offset; }
+
+    /// <summary>Fade the visible ghost without changing renderer enabled states used by possession.</summary>
+    public void SetOpacity(float value)
+    {
+        opacity = Mathf.Clamp01(value);
+        ApplyOpacity();
+    }
+
+    void ApplyOpacity()
+    {
+        if (spriteRenderer != null)
+        {
+            Color color = spriteRenderer.color;
+            color.a = spriteBaseAlpha * opacity;
+            spriteRenderer.color = color;
+        }
+        if (spine != null && spine.Skeleton != null)
+        {
+            var color = spine.Skeleton.GetColor();
+            spine.Skeleton.SetColor(color.r, color.g, color.b, spineBaseAlpha * opacity);
+        }
+    }
 
     public void FaceScreenRight(bool value)
     {
@@ -156,6 +186,7 @@ public sealed class GhostPlayerVisual : MonoBehaviour
         Align(Camera.main);
         // Run after Animator evaluation: changing frames/states must never reset facing.
         ApplyFacing();
+        ApplyOpacity();
     }
 
     /// <summary>The rendered mesh height is the ground truth; the data-height estimate is only the first-frame guess.</summary>

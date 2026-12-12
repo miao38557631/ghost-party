@@ -36,6 +36,7 @@ Material:
     - _GhostCutawayEnabled: 0
     - _GhostSourceShader: 0
     - _GhostWallTop: 10000
+    - _WallUniformBase: 0
     - _OutlinePixels: 1.75
     - _SableSoftness: 0.025
     - _SableThreshold: 0.46

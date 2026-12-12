@@ -1,26 +1,31 @@
 skeleton.png
-size:748,1074
+size:916,1047
 filter:Linear,Linear
 images/L arm
-bounds:2,9,193,491
+bounds:2,852,193,491
 rotate:90
 images/L leg
-bounds:380,256,178,366
+bounds:364,11,178,366
 rotate:90
 images/L shoe
-bounds:495,2,164,120
+bounds:732,2,164,120
 offsets:2,1,167,122
 images/R arm
-bounds:422,624,281,448
+bounds:2,191,281,448
+rotate:90
 images/R leg
-bounds:380,436,186,360
+bounds:2,3,186,360
 rotate:90
 images/R shoe
-bounds:495,124,168,130
+bounds:732,124,168,130
 offsets:2,2,171,134
 images/body
-bounds:2,661,411,418
+bounds:495,634,411,418
 rotate:90
 images/face
-bounds:2,204,376,455
+bounds:2,474,376,455
 offsets:1,1,378,457
+rotate:90
+images/眩晕
+bounds:459,256,376,455
+rotate:90

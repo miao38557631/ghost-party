@@ -20,11 +20,53 @@ namespace GhostParty.LevelWhitebox
         [SerializeField] LevelCurtainEncounter curtainPrank;
         [SerializeField] Camera followCamera;
         [SerializeField] Transform floorBoundsSource;
+        [Header("Wall Transparency - Level 01")]
+        [Tooltip("Master switch for the two selected first-floor walls.")]
+        [SerializeField] bool enableWallTransparency = false;
+        [Header("1_Wal_02 (2)")]
+        [SerializeField] bool fadeWall02Copy = true;
+        [Tooltip("Constant transparency: 0 opaque, 1 invisible.")]
+        [InspectorName("透明度（1=完全透明）")]
+        [SerializeField, Range(0f, 1f)] float wall02CopyTransparency = 0.5f;
+        [Header("1_Wal_za")]
+        [SerializeField] bool fadeWallZa = true;
+        [Tooltip("Constant transparency: 0 opaque, 1 invisible.")]
+        [InspectorName("透明度（1=完全透明）")]
+        [SerializeField, Range(0f, 1f)] float wallZaTransparency = 0.5f;
+        [Header("Coffin opening")]
+        [SerializeField, Range(0.08f, 0.49f)] float coffinBeatTolerance = 0.34f;
+        [SerializeField, Tooltip("Optional sound for each successful coffin click. Leave empty for silence.")]
+        AudioClip coffinKnockSound;
+        [SerializeField, Range(0f, 1f)] float coffinKnockVolume = 0.8f;
+        [SerializeField, Range(0f, 1.5f)] float coffinCameraImpactStrength = 0.75f;
+        [Header("Storage door handle closeup")]
+        [Tooltip("Orthographic camera size during the handle closeup. Smaller means closer.")]
+        [SerializeField, Min(0.2f)] float doorCloseupSize = 1.35f;
+        [Tooltip("Time used to move and zoom into the handle.")]
+        [SerializeField, Min(0.05f)] float doorCloseupSeconds = 0.42f;
+        [Tooltip("Extra horizontal camera rotation in degrees while examining the handle.")]
+        [SerializeField, Range(-90f, 90f)] float doorCloseupYawDegrees = -15f;
+        [Tooltip("Camera-right and camera-up offset in world units. Positive X leaves room for the hint on the right.")]
+        [SerializeField] Vector2 doorCloseupCameraOffset = new Vector2(0.2f, 0f);
+        [Tooltip("Offset of the E/A prompt from the handle, in screen pixels.")]
+        [SerializeField] Vector2 doorInteractPromptOffset = new Vector2(15f, 55f);
+        [Tooltip("Hint position relative to the handle, in screen pixels.")]
+        [SerializeField] Vector2 doorHandleUiOffset = new Vector2(165f, 20f);
+        [Tooltip("Handle axle across its image: 0 is left edge, 1 is right edge.")]
+        [SerializeField, Range(0f, 1f)] float doorHandlePivotFraction = 0.2f;
+        [SerializeField, Range(-180f, 180f)] float doorHandleTurnDegrees = -90f;
+        [Tooltip("Mouse drag distance diagonally down-left to finish turning the handle.")]
+        [SerializeField, Min(20f)] float doorHandleDragPixels = 120f;
+        [SerializeField, Min(0.15f)] float doorHandleGamepadHoldSeconds = 0.85f;
+        [Tooltip("Allowed beat timing error for finishing the handle push, in beats.")]
+        [SerializeField, Range(0.08f, 0.49f)] float doorHandleBeatTolerance = 0.34f;
         WhiteboxCamera cameraSettings;
         float floorLeftX;
         float floorRightX;
         bool secondFloor;
         bool resumeTutorialCurtain;
+        CoffinOpeningSequence coffinOpening;
+        StorageRoomIntro storageRoom;
 
         // Both the prompt and E/A resolve this same target, including stair priority.
         public Transform CurrentInteractionTarget
@@ -32,7 +74,10 @@ namespace GhostParty.LevelWhitebox
             get
             {
                 if (!isActiveAndEnabled || player == null || GhostInput.Suspended ||
+                    (coffinOpening != null && coffinOpening.BlocksPlayer) ||
                     (curtainPrank != null && curtainPrank.IsActive)) return null;
+                if (storageRoom != null && storageRoom.IsLocked)
+                    return storageRoom.CanInteract(player) ? storageRoom.Door : null;
                 if (Near(stair)) return stair;
                 if (!secondFloor && curtainPrank != null && curtainPrank.CanStart && Near(curtainSpot)) return curtainSpot;
                 return null;
@@ -61,6 +106,8 @@ namespace GhostParty.LevelWhitebox
         void Awake()
         {
             secondFloor = SceneManager.GetActiveScene().path == SecondFloor;
+            if (!secondFloor) StorageRoomIntro.PrepareFloor();
+            bool enteredFromStair = arriveAtStair;
             var stairObject = GameObject.Find("stair");
             if (stair == null) stair = stairObject != null ? stairObject.transform : null;
             var curtainObject = !secondFloor ? GameObject.Find("Curtain") : null;
@@ -82,6 +129,15 @@ namespace GhostParty.LevelWhitebox
             arriveAtStair = false;
 
             resumeTutorialCurtain = !secondFloor && GhostPartyTutorial.ApplyFirstFloorHandoff();
+            bool openingInStorageRoom = !secondFloor && !enteredFromStair && !resumeTutorialCurtain;
+            if (openingInStorageRoom)
+            {
+                coffinOpening = GetComponent<CoffinOpeningSequence>();
+                if (coffinOpening == null) coffinOpening = gameObject.AddComponent<CoffinOpeningSequence>();
+                coffinOpening.Configure(coffinBeatTolerance, coffinKnockSound,
+                    coffinKnockVolume, coffinCameraImpactStrength);
+                if (!coffinOpening.Begin(player)) coffinOpening = null;
+            }
             if (followCamera == null) followCamera = Camera.main;
             if (followCamera == null)
             {
@@ -94,21 +150,51 @@ namespace GhostParty.LevelWhitebox
             var rig = followCamera.GetComponent<PrankCameraRig>();
             if (rig == null) rig = followCamera.gameObject.AddComponent<PrankCameraRig>();
             rig.Initialize(player, cameraSettings, floorLeftX, floorRightX);
-            // Separate whitebox wall pieces still fade piece by piece. The imported wall mesh uses a
-            // planar wall sections, lowering only those in front of the ghost.
-            var wallGroup = GameObject.Find("02_BlackPlanLines_Walls_2m_80mm");
-            if (wallGroup != null)
-                followCamera.gameObject.AddComponent<WhiteboxWallOcclusion>()
-                    .Initialize(player, wallGroup.transform);
-            else
-                GhostWallCutout.EnsureForScene(gameObject.scene, player);
+            if (openingInStorageRoom)
+            {
+                storageRoom = GetComponent<StorageRoomIntro>();
+                if (storageRoom == null) storageRoom = gameObject.AddComponent<StorageRoomIntro>();
+                storageRoom.ConfigureDoorInteraction(doorCloseupSize, doorCloseupSeconds,
+                    doorCloseupYawDegrees, doorCloseupCameraOffset, doorInteractPromptOffset,
+                    doorHandleUiOffset, doorHandlePivotFraction,
+                    doorHandleTurnDegrees, doorHandleDragPixels, doorHandleGamepadHoldSeconds,
+                    doorHandleBeatTolerance);
+                if (!storageRoom.Begin(player, rig)) storageRoom = null;
+            }
+            if (enableWallTransparency && !secondFloor)
+            {
+                if (fadeWall02Copy)
+                    EnablePaintedWallTransparency("1_Wal_02 (2)", wall02CopyTransparency);
+                if (fadeWallZa)
+                    EnablePaintedWallTransparency("1_Wal_za", wallZaTransparency);
+            }
             Debug.Log("Whitebox playable ready on " + (secondFloor ? "Level02" : "Level01") +
                       ", spawned at " + player.position);
+        }
+
+        void EnablePaintedWallTransparency(string wallName, float transparency)
+        {
+            GameObject paintedWall = GameObject.Find(wallName);
+            if (paintedWall == null)
+            {
+                Debug.LogWarning("Wall transparency target not found: " + wallName, this);
+                return;
+            }
+            GhostWallCutout cutout = paintedWall.GetComponent<GhostWallCutout>();
+            if (cutout == null) cutout = paintedWall.AddComponent<GhostWallCutout>();
+            cutout.ConfigureWallOnly(transparency);
+            cutout.enabled = true;
+            cutout.Initialize(player, true);
         }
 
         void Update()
         {
             if (player == null || GhostInput.Suspended) return;
+            if (coffinOpening != null && coffinOpening.BlocksPlayer)
+            {
+                GhostPlayerAvatar.SetMovement(player, Vector3.zero);
+                return;
+            }
             if (resumeTutorialCurtain)
             {
                 resumeTutorialCurtain = false;
@@ -124,14 +210,27 @@ namespace GhostParty.LevelWhitebox
                 GhostPlayerAvatar.SetMovement(player, Vector3.zero);
                 return;
             }
+            if (storageRoom != null && storageRoom.BlocksPlayer)
+            {
+                GhostPlayerAvatar.SetMovement(player, Vector3.zero);
+                return;
+            }
             Vector3 input = GhostPlayerAvatar.ReadGroundInput();
             Vector3 movement = CameraRelativeGroundMovement(input);
+            GhostPlayerMotor motor = player.GetComponent<GhostPlayerMotor>();
+            if (storageRoom != null && storageRoom.IsLocked)
+                movement = storageRoom.ConstrainMovement(movement, motor != null ? motor.MoveSpeed : 4.5f, Time.deltaTime);
+            if (motor != null)
+                motor.SetFlightInput(GhostInput.Key(KeyCode.Space),
+                    GhostInput.Key(KeyCode.LeftShift) || GhostInput.Key(KeyCode.RightShift), Time.deltaTime);
             GhostPlayerAvatar.Move(player, movement, Time.deltaTime);
 
             if (!GhostInput.InteractPressed) return;
             Transform target = CurrentInteractionTarget;
             if (target == null) return;
-            if (target == stair)
+            if (storageRoom != null && target == storageRoom.Door)
+                storageRoom.Open(player);
+            else if (target == stair)
             {
                 arriveAtStair = true;
                 SceneManager.LoadScene(secondFloor ? FirstFloor : SecondFloor);
@@ -183,7 +282,9 @@ namespace GhostParty.LevelWhitebox
         void OnGUI()
         {
             if (player == null) return;
+            if (coffinOpening != null && coffinOpening.BlocksPlayer) return;
             if (curtainPrank != null && curtainPrank.IsActive) return;
+            if (storageRoom != null && storageRoom.BlocksPlayer) return;
             bool gamepad = GhostInput.UsingGamepad;
             string action = gamepad ? "A" : "E";
             string prompt = (secondFloor ? GhostLanguage.Text("二楼", "2F") : GhostLanguage.Text("一楼", "1F"))

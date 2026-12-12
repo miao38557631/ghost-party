@@ -11,12 +11,13 @@ GameObject:
   - component: {fileID: 6826725721476266618}
   - component: {fileID: 7810025312106047636}
   - component: {fileID: 7736610254602837938}
+  - component: {fileID: 2673058271956057789}
   m_Layer: 0
   m_Name: L curtain_5fef8657
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483643
   m_IsActive: 1
 --- !u!4 &6826725721476266618
 Transform:
@@ -68,6 +69,31 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   faceCamera: 1
+--- !u!114 &2673058271956057789
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2082605124123270834}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f6d1b79b8044ec58f7a3bc296e1d470, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  visualTarget: {fileID: 0}
+  beatScaleEnabled: 1
+  scaleChancePerBeat: 0.2
+  scaleAmount: 0.02
+  scaleDuration: 0.12
+  fallbackBpm: 112
+  bounceEnabled: 0
+  interactionDistance: 1.5
+  bounceHeight: 0.18
+  bounceDuration: 0.32
+  bounceSound: {fileID: 0}
+  bounceVolume: 0.8
+  soundSource: {fileID: 0}
 --- !u!1 &4459364187164123257
 GameObject:
   m_ObjectHideFlags: 0
@@ -84,7 +110,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483643
   m_IsActive: 1
 --- !u!4 &8677711142615789182
 Transform:

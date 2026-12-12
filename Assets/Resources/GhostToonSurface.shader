@@ -10,6 +10,13 @@ Shader "GhostParty/Toon/Surface"
         _ShadeMaskStrength ("Shadow Strength", Range(0, 1)) = 0
         _ShadeThreshold ("Shadow Boundary", Range(0, 1)) = 0.58
         _ShadeMinBrightness ("Shadow Brightness", Range(0, 1)) = 0.72
+        _LocalLightStrength ("Spot and Point Light Strength", Range(0, 3)) = 0.35
+        _IndirectStrength ("Baked Bounce and Probe Strength", Range(0, 2)) = 0.25
+        [Toggle] _WallUniformBase ("Uniform Wall Base (spot lights still apply)", Float) = 0
+        [Header(Emission)]
+        [Toggle(_GHOST_EMISSION)] _GhostEmissionEnabled ("Emission", Float) = 0
+        [HDR] _GhostEmissionColor ("Emission Color", Color) = (0.4, 0.4, 0.4, 1)
+        [NoScaleOffset] _GhostEmissionMap ("Emission Mask", 2D) = "white" {}
         [Enum(Sable,0,Cult,1,Hybrid,2)] _ToonLook ("Look", Float) = 0
         [Header(Ink Outline)]
         _OutlinePixels ("Outer Width (screen pixels)", Range(0, 4)) = 1.75
@@ -113,16 +120,22 @@ Shader "GhostParty/Toon/Surface"
                 float3 worldPos : TEXCOORD1;
                 half3 worldNormal : TEXCOORD2;
                 SHADOW_COORDS(3)
+                #ifdef LIGHTMAP_ON
+                float2 lightmapUV : TEXCOORD4;
+                #endif
             };
 
             sampler2D _MainTex;
             sampler2D _ShadeMask;
+            sampler2D _GhostEmissionMap;
             float4 _MainTex_ST;
             fixed4 _Color;
             half _Cutoff;
             half _ShadeMaskStrength;
             half _ShadeThreshold;
             half _ShadeMinBrightness;
+            half _IndirectStrength;
+            half _WallUniformBase;
             float _GhostCutawayEnabled;
             float _GhostWallTop;
 
@@ -134,6 +147,9 @@ Shader "GhostParty/Toon/Surface"
                 output.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 output.worldNormal = UnityObjectToWorldNormal(v.normal);
                 TRANSFER_SHADOW(output);
+                #ifdef LIGHTMAP_ON
+                output.lightmapUV = v.texcoord1.xy * unity_LightmapST.xy + unity_LightmapST.zw;
+                #endif
                 return output;
             }
 
@@ -144,11 +160,27 @@ Shader "GhostParty/Toon/Surface"
                     clip(_GhostWallTop - input.worldPos.y);
                 clip(paint.a - _Cutoff);
 
-                half3 normal = normalize(input.worldNormal) * (face >= 0 ? 1 : -1);
-                half3 lightDirection = normalize(UnityWorldSpaceLightDir(input.worldPos));
-                half ndotl = saturate(dot(normal, lightDirection));
-                half shadow = SHADOW_ATTENUATION(input);
-                paint.rgb = GhostToonShade(paint.rgb, ndotl, shadow, _LightColor0.rgb);
+                fixed3 albedo = paint.rgb;
+                if (_WallUniformBase > 0.5h)
+                {
+                    // Adjacent painted wall materials share one base value at their seam.
+                    // ForwardAdd below still supplies real-time spot and point lights.
+                    paint.rgb = GhostToonShade(albedo, 0.2h, 1.0h, fixed3(1, 1, 1));
+                }
+                else
+                {
+                    half3 normal = normalize(input.worldNormal) * (face >= 0 ? 1 : -1);
+                    half3 lightDirection = normalize(UnityWorldSpaceLightDir(input.worldPos));
+                    half ndotl = saturate(dot(normal, lightDirection));
+                    half shadow = SHADOW_ATTENUATION(input);
+                    paint.rgb = GhostToonShade(albedo, ndotl, shadow, _LightColor0.rgb);
+                    #ifdef LIGHTMAP_ON
+                    half3 bounce = DecodeLightmap(UNITY_SAMPLE_TEX2D(unity_Lightmap, input.lightmapUV));
+                    #else
+                    half3 bounce = ShadeSH9(half4(normal, 1));
+                    #endif
+                    paint.rgb += albedo * bounce * _IndirectStrength;
+                }
                 if (_ShadeMaskStrength > 0.001h)
                 {
                     half mask = tex2D(_ShadeMask, input.uv).r;
@@ -156,10 +188,73 @@ Shader "GhostParty/Toon/Surface"
                     half lit = smoothstep(_ShadeThreshold - edge, _ShadeThreshold + edge, mask);
                     paint.rgb *= lerp(1.0h, lerp(_ShadeMinBrightness, 1.0h, lit), _ShadeMaskStrength);
                 }
+                paint.rgb += GhostToonEmission(1.0h, tex2D(_GhostEmissionMap, input.uv).rgb);
                 return paint;
             }
             ENDCG
         }
+
+        Pass
+        {
+            Tags { "LightMode" = "ForwardAdd" }
+            Blend One One
+            ZWrite Off
+
+            CGPROGRAM
+            #pragma target 3.0
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fwdadd_fullshadows
+            #include "UnityCG.cginc"
+            #include "Lighting.cginc"
+            #include "AutoLight.cginc"
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 worldPos : TEXCOORD1;
+                half3 worldNormal : TEXCOORD2;
+                LIGHTING_COORDS(3, 4)
+            };
+
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            fixed4 _Color;
+            half _Cutoff;
+            half _LocalLightStrength;
+            float _GhostCutawayEnabled;
+            float _GhostWallTop;
+
+            v2f vert(appdata_full v)
+            {
+                v2f output;
+                output.pos = UnityObjectToClipPos(v.vertex);
+                output.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+                output.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                output.worldNormal = UnityObjectToWorldNormal(v.normal);
+                TRANSFER_VERTEX_TO_FRAGMENT(output);
+                return output;
+            }
+
+            fixed4 frag(v2f input, fixed face : VFACE) : SV_Target
+            {
+                if (_GhostCutawayEnabled > 0.5)
+                    clip(_GhostWallTop - input.worldPos.y);
+                fixed4 paint = tex2D(_MainTex, input.uv) * _Color;
+                clip(paint.a - _Cutoff);
+                half3 normal = normalize(input.worldNormal) * (face >= 0 ? 1 : -1);
+                half3 lightDirection = normalize(UnityWorldSpaceLightDir(input.worldPos));
+                half lit = smoothstep(0.05h, 0.55h, saturate(dot(normal, lightDirection)));
+                half attenuation = saturate(LIGHT_ATTENUATION(input));
+                half energy = max(0.001h, dot(_LightColor0.rgb, half3(0.2126h, 0.7152h, 0.0722h)));
+                half lift = min(0.22h, energy * lit * attenuation * _LocalLightStrength * 0.18h);
+                return fixed4(paint.rgb * (_LightColor0.rgb / energy) * lift, 0);
+            }
+            ENDCG
+        }
+
+        UsePass "Standard/META"
 
         Pass
         {

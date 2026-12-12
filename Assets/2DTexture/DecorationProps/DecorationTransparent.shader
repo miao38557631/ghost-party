@@ -5,6 +5,10 @@ Shader "GhostParty/DecorationTransparent"
         _MainTex ("PNG", 2D) = "white" {}
         _Color ("Tint", Color) = (1, 1, 1, 1)
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.5
+        [Header(Emission)]
+        [Toggle(_GHOST_EMISSION)] _GhostEmissionEnabled ("Emission", Float) = 0
+        [HDR] _GhostEmissionColor ("Emission Color", Color) = (0.4, 0.4, 0.4, 1)
+        [NoScaleOffset] _GhostEmissionMap ("Emission Mask", 2D) = "white" {}
         [Header(Wall Cutaway)]
         _GhostCutawayEnabled ("Wall Cutaway Enabled", Float) = 0
         _GhostWallTop ("Visible Wall Top (world Y)", Float) = 10000
@@ -38,9 +42,12 @@ Shader "GhostParty/DecorationTransparent"
             };
 
             sampler2D _MainTex;
+            sampler2D _GhostEmissionMap;
             float4 _MainTex_ST;
             fixed4 _Color;
             half _Cutoff;
+            half _GhostEmissionEnabled;
+            half4 _GhostEmissionColor;
             float _GhostCutawayEnabled;
             float _GhostWallTop;
 
@@ -62,6 +69,8 @@ Shader "GhostParty/DecorationTransparent"
                 {
                     clip(_GhostWallTop - input.worldPos.y);
                 }
+                color.rgb += tex2D(_GhostEmissionMap, input.uv).rgb *
+                    _GhostEmissionColor.rgb * step(0.5h, _GhostEmissionEnabled);
                 return color;
             }
             ENDCG

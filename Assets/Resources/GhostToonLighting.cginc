@@ -12,6 +12,13 @@ fixed4 _SableLightTint;
 fixed4 _CultDeepTint;
 fixed4 _CultShadowTint;
 fixed4 _CultLightTint;
+half _GhostEmissionEnabled;
+half4 _GhostEmissionColor;
+
+inline half3 GhostToonEmission(half coverage, half3 mask)
+{
+    return coverage * mask * _GhostEmissionColor.rgb * step(0.5h, _GhostEmissionEnabled);
+}
 
 inline half GhostToonOutlineCoverage(sampler2D paintedTexture, float2 uv, float2 screenPixel)
 {

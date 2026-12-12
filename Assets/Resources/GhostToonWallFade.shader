@@ -5,6 +5,10 @@ Shader "GhostParty/Toon/WallFade"
         _MainTex ("Wall Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1, 1, 1, 0.3)
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.5
+        [Header(Emission)]
+        [Toggle(_GHOST_EMISSION)] _GhostEmissionEnabled ("Emission", Float) = 0
+        [HDR] _GhostEmissionColor ("Emission Color", Color) = (0.4, 0.4, 0.4, 1)
+        [NoScaleOffset] _GhostEmissionMap ("Emission Mask", 2D) = "white" {}
         [Enum(Sable,0,Cult,1,Hybrid,2)] _ToonLook ("Look", Float) = 0
         [Header(Ink Outline)]
         _OutlinePixels ("Outer Width (screen pixels)", Range(0, 4)) = 1.75
@@ -73,6 +77,7 @@ Shader "GhostParty/Toon/WallFade"
             };
 
             sampler2D _MainTex;
+            sampler2D _GhostEmissionMap;
             sampler2D _GhostWallBackdrop;
             float4 _MainTex_ST;
             fixed4 _Color;
@@ -114,6 +119,8 @@ Shader "GhostParty/Toon/WallFade"
                     half3 lightDirection = normalize(UnityWorldSpaceLightDir(input.worldPos));
                     half ndotl = saturate(dot(normal, lightDirection));
                     wall.rgb = GhostToonShade(wall.rgb, ndotl, SHADOW_ATTENUATION(input), _LightColor0.rgb);
+                    wall.rgb += GhostToonEmission(1.0h,
+                        tex2D(_GhostEmissionMap, input.uv).rgb);
                 }
                 fixed3 backdrop = tex2Dproj(_GhostWallBackdrop, UNITY_PROJ_COORD(input.grabPos)).rgb;
                 fixed3 result = lerp(backdrop, wall.rgb, wall.a);

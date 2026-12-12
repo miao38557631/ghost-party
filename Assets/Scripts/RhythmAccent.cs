@@ -6,6 +6,9 @@ public static class RhythmAccent
 {
     public const int BeatsPerCycle = 2;
     public const int FirstAccentBeat = 1;
+    public static readonly Color CueWindowColor = new Color(1f, 0.84f, 0.3f);
+    const float CuePopSeconds = 0.18f;
+    const float CuePopAmount = 0.055f;
     static bool clockConfigured;
     static double clockStartDsp;
     static double clockSecondsPerBeat;
@@ -38,6 +41,14 @@ public static class RhythmAccent
     {
         return wholeBeat >= FirstAccentBeat &&
             (wholeBeat - FirstAccentBeat) % BeatsPerCycle == 0;
+    }
+
+    public static float CuePopScale(double beatIndex, double secondsPerBeat)
+    {
+        double beatPhase = beatIndex - Math.Floor(beatIndex);
+        float progress = Mathf.Clamp01((float)(beatPhase * secondsPerBeat / CuePopSeconds));
+        float remaining = 1f - progress;
+        return 1f + CuePopAmount * remaining * remaining;
     }
 
     public static long CycleAtBeat(double beatIndex)

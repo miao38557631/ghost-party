@@ -16,7 +16,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483643
   m_IsActive: 1
 --- !u!4 &7035910366441601116
 Transform:
@@ -94,12 +94,13 @@ GameObject:
   - component: {fileID: 3722137975148771020}
   - component: {fileID: 6899372847463605056}
   - component: {fileID: 7828538548922030235}
+  - component: {fileID: 7801225271716885945}
   m_Layer: 0
   m_Name: Picture_Frame03_1df0d096
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483643
   m_IsActive: 1
 --- !u!4 &3722137975148771020
 Transform:
@@ -151,3 +152,28 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   faceCamera: 1
+--- !u!114 &7801225271716885945
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4639630866366752373}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f6d1b79b8044ec58f7a3bc296e1d470, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  visualTarget: {fileID: 0}
+  beatScaleEnabled: 1
+  scaleChancePerBeat: 0.2
+  scaleAmount: 0.02
+  scaleDuration: 0.12
+  fallbackBpm: 112
+  bounceEnabled: 1
+  interactionDistance: 1.5
+  bounceHeight: 0.18
+  bounceDuration: 0.32
+  bounceSound: {fileID: 0}
+  bounceVolume: 0.8
+  soundSource: {fileID: 0}

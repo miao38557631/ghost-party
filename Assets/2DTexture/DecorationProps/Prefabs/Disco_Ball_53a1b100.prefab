@@ -11,12 +11,13 @@ GameObject:
   - component: {fileID: 1202911637916925799}
   - component: {fileID: 3715053013428434022}
   - component: {fileID: 5243981667396400715}
+  - component: {fileID: 7996620224633126669}
   m_Layer: 0
   m_Name: Disco_Ball_53a1b100
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483643
   m_IsActive: 1
 --- !u!4 &1202911637916925799
 Transform:
@@ -68,6 +69,31 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   faceCamera: 1
+--- !u!114 &7996620224633126669
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4263862525204505635}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f6d1b79b8044ec58f7a3bc296e1d470, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  visualTarget: {fileID: 0}
+  beatScaleEnabled: 1
+  scaleChancePerBeat: 0.2
+  scaleAmount: 0.02
+  scaleDuration: 0.12
+  fallbackBpm: 112
+  bounceEnabled: 0
+  interactionDistance: 1.5
+  bounceHeight: 0.18
+  bounceDuration: 0.32
+  bounceSound: {fileID: 0}
+  bounceVolume: 0.8
+  soundSource: {fileID: 0}
 --- !u!1 &5748431825259910481
 GameObject:
   m_ObjectHideFlags: 0
@@ -84,7 +110,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483643
   m_IsActive: 1
 --- !u!4 &2867573165602995266
 Transform:

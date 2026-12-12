@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 1009749131953277846}
   - component: {fileID: 333567715321300818}
   - component: {fileID: 7551734216890737977}
+  - component: {fileID: 2169130317346301673}
   m_Layer: 0
   m_Name: Ballon02_725992ed
   m_TagString: Untagged
@@ -62,12 +63,37 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4048122523580313400}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bf4b3ee1d67b4bd3a619458e8a8f1ff7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   faceCamera: 1
+--- !u!114 &2169130317346301673
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4048122523580313400}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f6d1b79b8044ec58f7a3bc296e1d470, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  visualTarget: {fileID: 0}
+  beatScaleEnabled: 1
+  scaleChancePerBeat: 0.2
+  scaleAmount: 0.02
+  scaleDuration: 0.12
+  fallbackBpm: 112
+  bounceEnabled: 1
+  interactionDistance: 1.5
+  bounceHeight: 0.18
+  bounceDuration: 0.32
+  bounceSound: {fileID: 0}
+  bounceVolume: 0.8
+  soundSource: {fileID: 0}
 --- !u!1 &5197062846733129393
 GameObject:
   m_ObjectHideFlags: 0

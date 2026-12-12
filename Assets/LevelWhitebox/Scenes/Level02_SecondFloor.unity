@@ -3959,6 +3959,11 @@ MonoBehaviour:
   curtainSpot: {fileID: 0}
   curtainPrank: {fileID: 0}
   followCamera: {fileID: 2002745287}
+  enableWallTransparency: 0
+  fadeWall02Copy: 0
+  wall02CopyTransparency: 0.5
+  fadeWallZa: 0
+  wallZaTransparency: 0.5
 --- !u!4 &1218411760
 Transform:
   m_ObjectHideFlags: 0

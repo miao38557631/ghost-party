@@ -35,6 +35,7 @@ Material:
     - _CultLightThreshold: 0.58
     - _CultSoftness: 0.09
     - _Cutoff: 0.1
+    - _GhostEmissionEnabled: 0
     - _Fill: 0
     - _OutlineMipLevel: 0
     - _OutlineOpaqueAlpha: 1
@@ -55,6 +56,7 @@ Material:
     - _CultDeepTint: {r: 0.69, g: 0.56999993, b: 0.73, a: 1}
     - _CultLightTint: {r: 1, g: 0.95, b: 0.85, a: 1}
     - _CultShadowTint: {r: 0.78, g: 0.61, b: 0.76, a: 1}
+    - _GhostEmissionColor: {r: 0.4, g: 0.4, b: 0.4, a: 1}
     - _OutlineColor: {r: 1, g: 1, b: 0, a: 1}
     - _SableLightTint: {r: 1, g: 0.97999996, b: 0.94, a: 1}
     - _SableShadowTint: {r: 0.78, g: 0.8, b: 0.88, a: 1}

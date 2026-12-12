@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
-/// <summary>Fades foreground wall sections selected by their actual wall planes.</summary>
+/// <summary>Fades foreground walls selected by their actual wall planes.</summary>
 [DisallowMultipleComponent]
 [AddComponentMenu("Ghost Party/Ghost Wall Cutout")]
 [DefaultExecutionOrder(250)]
@@ -12,7 +12,9 @@ public sealed class GhostWallCutout : MonoBehaviour
 {
     public enum ToonLook { Original, Sable, CultOfTheLamb, Hybrid }
 
-    const float OccludedAlpha = 0.3f;
+    [Header("Whole wall fade")]
+    [Tooltip("Constant wall transparency: 0 is opaque, 1 is invisible.")]
+    [SerializeField, Range(0f, 1f)] float wallTransparency = 0.5f;
     [Tooltip("Play mode: F6 original, F7 Sable, F8 Cult of the Lamb, F9 Sable shadow with Cult colors.")]
     [SerializeField] ToonLook toonLook = ToonLook.Hybrid;
     [Tooltip("Temporarily angle the scene's Directional Light downward during toon previews; restored on F6 or exit.")]
@@ -77,13 +79,16 @@ public sealed class GhostWallCutout : MonoBehaviour
     readonly List<Collider> wallColliders = new List<Collider>();
     readonly List<MeshCollider> ownedColliders = new List<MeshCollider>();
     bool collected;
+    bool previewSceneMaterials = true;
+    bool fadeWholeObject;
+    float appliedTransparency = -1f;
     ToonLook appliedLook = (ToonLook)(-1);
     bool appliedPreviewLight;
     Renderer playerArtwork;
 
     public float RemainingHeight { get { return remainingHeight; } }
     public ToonLook Look { get { return toonLook; } set { toonLook = value; } }
-    public float OccludedOpacity { get { return OccludedAlpha; } }
+    public float OccludedOpacity { get { return 1f - wallTransparency; } }
     public int RendererCount { get { return walls.Count; } }
     public int SectionCount
     {
@@ -96,8 +101,27 @@ public sealed class GhostWallCutout : MonoBehaviour
 
     public void Initialize(Transform targetPlayer)
     {
+        Initialize(targetPlayer, false);
+    }
+
+    public void ConfigureWallOnly(float transparency)
+    {
+        wallTransparency = Mathf.Clamp01(transparency);
+        UpdateTransparency();
+    }
+
+    /// <summary>Wall-only mode leaves unrelated scene materials and lighting untouched.</summary>
+    public void Initialize(Transform targetPlayer, bool wallOnly)
+    {
         player = targetPlayer;
         playerArtwork = null;
+        if (wallOnly)
+        {
+            previewSceneMaterials = false;
+            usePreviewLight = false;
+            fadeWholeObject = true;
+            toonLook = ToonLook.Original;
+        }
         if (Application.isPlaying && !collected) Collect();
         IgnorePlayerCollision();
     }
@@ -106,11 +130,11 @@ public sealed class GhostWallCutout : MonoBehaviour
     {
         if (!Application.isPlaying) return;
         if (toonLook == ToonLook.Original) toonLook = ToonLook.Hybrid;
-        Collect();
     }
 
     void Update()
     {
+        if (fadeWholeObject) return;
         if (Input.GetKeyDown(KeyCode.F6)) toonLook = ToonLook.Original;
         if (Input.GetKeyDown(KeyCode.F7)) toonLook = ToonLook.Sable;
         if (Input.GetKeyDown(KeyCode.F8)) toonLook = ToonLook.CultOfTheLamb;
@@ -120,6 +144,7 @@ public sealed class GhostWallCutout : MonoBehaviour
     void LateUpdate()
     {
         if (!collected) Collect();
+        UpdateTransparency();
         if (toonLook != appliedLook || usePreviewLight != appliedPreviewLight) ApplyLook();
         if (player == null)
         {
@@ -135,54 +160,54 @@ public sealed class GhostWallCutout : MonoBehaviour
             GhostPlayerVisual visual = player.GetComponentInChildren<GhostPlayerVisual>(true);
             if (visual != null) playerArtwork = visual.GetComponentInChildren<MeshRenderer>(true);
         }
+        if (!fadeWholeObject)
+        {
+            foreach (Wall wall in walls)
+            {
+                if (wall.renderer == null) continue;
+                Transform owner = wall.renderer.transform;
+                Matrix4x4 normalMatrix = owner.localToWorldMatrix.inverse.transpose;
+                for (int i = 0; i < wall.sections.Count; i++)
+                {
+                    var section = wall.sections[i];
+                    Vector3 normal = normalMatrix.MultiplyVector(section.localNormal).normalized;
+                    Vector3 point = owner.TransformPoint(section.localPoint);
+                    // Orthographic rays are parallel: using camera position would incorrectly classify
+                    // walls at the edge of a wide screen. Height/tilt does not enter this floor-plane test.
+                    Vector3 direction = view.orthographic ? view.transform.forward : point - view.transform.position;
+                    direction = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
+                    float facing = Vector3.Dot(normal, direction);
+                    float side = Vector3.Dot(normal, player.position - point) * Mathf.Sign(facing);
+                    if (playerArtwork != null && playerArtwork.enabled && playerArtwork.gameObject.activeInHierarchy)
+                    {
+                        Bounds bounds = playerArtwork.bounds;
+                        float radius = Vector3.Dot(new Vector3(Mathf.Abs(normal.x), Mathf.Abs(normal.y), Mathf.Abs(normal.z)), bounds.extents);
+                        side = Mathf.Max(side, Vector3.Dot(normal, bounds.center - point) * Mathf.Sign(facing) + radius);
+                    }
+                    bool vertical = Mathf.Abs(normal.y) < 0.1f;
+                    if (!wall.initialized)
+                        section.lowered = vertical && Mathf.Abs(facing) > 0.08f && side > -silhouettePadding;
+                    else if (!vertical || Mathf.Abs(facing) < 0.04f || side < -silhouettePadding - sideHysteresis)
+                        section.lowered = false;
+                    else if (Mathf.Abs(facing) > 0.08f && side > -silhouettePadding)
+                        section.lowered = true;
+                }
+                wall.initialized = true;
+            }
+        }
         foreach (Wall wall in walls)
         {
             if (wall.renderer == null) continue;
-            Transform owner = wall.renderer.transform;
-            Matrix4x4 normalMatrix = owner.localToWorldMatrix.inverse.transpose;
             bool materialsChanged = false;
             for (int i = 0; i < wall.sections.Count; i++)
             {
-                var section = wall.sections[i];
-                Vector3 normal = normalMatrix.MultiplyVector(section.localNormal).normalized;
-                Vector3 point = owner.TransformPoint(section.localPoint);
-                // Orthographic rays are parallel: using camera position would incorrectly classify
-                // walls at the edge of a wide screen. Height/tilt does not enter this floor-plane test.
-                Vector3 direction = view.orthographic ? view.transform.forward : point - view.transform.position;
-                direction = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
-                float facing = Vector3.Dot(normal, direction);
-                float side = Vector3.Dot(normal, player.position - point) * Mathf.Sign(facing);
-                if (playerArtwork != null && playerArtwork.enabled && playerArtwork.gameObject.activeInHierarchy)
-                {
-                    Bounds bounds = playerArtwork.bounds;
-                    float radius = Vector3.Dot(new Vector3(Mathf.Abs(normal.x), Mathf.Abs(normal.y), Mathf.Abs(normal.z)), bounds.extents);
-                    side = Mathf.Max(side, Vector3.Dot(normal, bounds.center - point) * Mathf.Sign(facing) + radius);
-                }
-                bool vertical = Mathf.Abs(normal.y) < 0.1f;
-                if (!wall.initialized)
-                    section.lowered = vertical && Mathf.Abs(facing) > 0.08f && side > -silhouettePadding;
-                else if (!vertical || Mathf.Abs(facing) < 0.04f || side < -silhouettePadding - sideHysteresis)
-                    section.lowered = false;
-                else if (Mathf.Abs(facing) > 0.08f && side > -silhouettePadding)
-                    section.lowered = true;
-                // Former sliding cutaway, kept for a possible return to the height effect:
-                // float low = wall.renderer.bounds.min.y + remainingHeight;
-                // float high = wall.renderer.bounds.max.y + 0.02f;
-                // float target = section.lowered ? low : high;
-                // float duration = section.lowered ? lowerDuration : restoreDuration;
-                // section.visibleTop = !wall.initialized || duration <= 0f ? target :
-                //     Mathf.MoveTowards(section.visibleTop, target, (high - low) * Time.unscaledDeltaTime / duration);
-                // wall.renderer.GetPropertyBlock(block, i);
-                // block.SetFloat(EnabledId, 1f);
-                // block.SetFloat(TopId, section.visibleTop);
-                // wall.renderer.SetPropertyBlock(block, i);
-                Material desired = section.lowered ? wall.fadedMaterials[i] : wall.opaqueMaterials[i];
+                bool faded = fadeWholeObject || wall.sections[i].lowered;
+                Material desired = faded ? wall.fadedMaterials[i] : wall.opaqueMaterials[i];
                 if (wall.activeMaterials[i] == desired) continue;
                 wall.activeMaterials[i] = desired;
                 materialsChanged = true;
             }
             if (materialsChanged) wall.renderer.sharedMaterials = wall.activeMaterials;
-            wall.initialized = true;
         }
     }
 
@@ -205,12 +230,22 @@ public sealed class GhostWallCutout : MonoBehaviour
             var wall = new Wall { renderer = renderer, filter = filter, originalMesh = filter.sharedMesh,
                 originalMaterials = renderer.sharedMaterials,
                 originalShadowCastingMode = renderer.shadowCastingMode };
-            wall.runtimeMesh = WallCutawaySections.Create(wall.originalMesh, renderer.transform, wall.sections);
-            if (wall.runtimeMesh == null)
+            if (fadeWholeObject)
             {
-                Debug.LogWarning("GhostWallCutout: enable Read/Write on the wall model: " + renderer.name +
-                    ". Leaving the original wall intact.", renderer);
-                continue;
+                // Whole-wall fading only swaps materials, so unreadable imported meshes
+                // and their baked lightmap UVs can stay exactly as authored.
+                for (int m = 0; m < wall.originalMaterials.Length; m++)
+                    wall.sections.Add(new WallCutawaySections.Section { materialIndex = m });
+            }
+            else
+            {
+                wall.runtimeMesh = WallCutawaySections.Create(wall.originalMesh, renderer.transform, wall.sections);
+                if (wall.runtimeMesh == null)
+                {
+                    Debug.LogWarning("GhostWallCutout: enable Read/Write on the wall model: " + renderer.name +
+                        ". Leaving the original wall intact.", renderer);
+                    continue;
+                }
             }
             Material[] materials = new Material[wall.sections.Count];
             Material[] supported = (Material[])wall.originalMaterials.Clone();
@@ -221,7 +256,7 @@ public sealed class GhostWallCutout : MonoBehaviour
                 Material copy = new Material(source) { name = source.name + " (wall preview)" };
                 if (!source.HasProperty(TopId)) copy.shader = shader;
                 supported[m] = copy;
-                originalWallShaders.Add(copy, shader);
+                originalWallShaders.Add(copy, source.HasProperty(TopId) ? source.shader : shader);
                 ownedMaterials.Add(copy);
             }
             for (int i = 0; i < materials.Length; i++)
@@ -234,12 +269,12 @@ public sealed class GhostWallCutout : MonoBehaviour
                 if (opaque == null) continue;
                 if (!fadedByOpaque.TryGetValue(opaque, out Material faded))
                 {
-                    faded = new Material(opaque) { shader = fadeShader, name = opaque.name + " (30% wall fade)" };
+                    faded = new Material(opaque) { shader = fadeShader, name = opaque.name + " (wall fade)" };
                     // Draw after the ghost and other ordinary transparencies so
                     // the backdrop capture includes them before fading the wall.
                     faded.renderQueue = (int)RenderQueue.Transparent + 100;
                     Color tint = faded.color;
-                    tint.a *= OccludedAlpha;
+                    tint.a = 1f - wallTransparency;
                     faded.color = tint;
                     ownedMaterials.Add(faded);
                     ownedFadedMaterials.Add(faded);
@@ -249,10 +284,11 @@ public sealed class GhostWallCutout : MonoBehaviour
             }
             wall.opaqueMaterials = materials;
             wall.fadedMaterials = fadedMaterials;
-            wall.activeMaterials = (Material[])materials.Clone();
-            filter.sharedMesh = wall.runtimeMesh;
-            renderer.sharedMaterials = materials;
+            wall.activeMaterials = (Material[])(fadeWholeObject ? fadedMaterials : materials).Clone();
+            if (wall.runtimeMesh != null) filter.sharedMesh = wall.runtimeMesh;
+            renderer.sharedMaterials = wall.activeMaterials;
             walls.Add(wall);
+            if (fadeWholeObject) continue;
             Collider collider = renderer.GetComponent<Collider>();
             if (collider == null)
             {
@@ -263,10 +299,26 @@ public sealed class GhostWallCutout : MonoBehaviour
             }
             wallColliders.Add(collider);
         }
-        CollectSurfacePreviews();
-        CollectPreviewLights();
+        if (previewSceneMaterials)
+        {
+            CollectSurfacePreviews();
+            CollectPreviewLights();
+        }
         ApplyLook();
         IgnorePlayerCollision();
+    }
+
+    void UpdateTransparency()
+    {
+        if (Mathf.Approximately(appliedTransparency, wallTransparency)) return;
+        foreach (Material faded in ownedFadedMaterials)
+        {
+            if (faded == null) continue;
+            Color tint = faded.color;
+            tint.a = 1f - wallTransparency;
+            faded.color = tint;
+        }
+        appliedTransparency = wallTransparency;
     }
 
     void CollectSurfacePreviews()

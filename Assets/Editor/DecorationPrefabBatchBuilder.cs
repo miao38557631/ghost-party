@@ -179,7 +179,7 @@ public static class DecorationPrefabBatchBuilder
         string materialPath = OutputRoot + "/Materials/" + assetName + ".mat";
         string prefabPath = OutputRoot + "/Prefabs/" + assetName + ".prefab";
         var existingBillboard = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath)?.GetComponent<FaceCameraBillboard>();
-        bool faceCamera = existingBillboard == null || existingBillboard.faceCamera;
+        bool faceCamera = existingBillboard != null && existingBillboard.faceCamera;
 
         var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
         if (material == null)

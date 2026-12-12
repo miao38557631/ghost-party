@@ -15,7 +15,7 @@ public sealed class CurtainGameplayUI : MonoBehaviour
         public SpineCurtainDragIK curtainVisual;
         public CueKind kind;
         public string instruction, timing, icon, nextIcon, nextLabel;
-        public float beatsToTarget, tolerance, motionProgress;
+        public float beatsToTarget, tolerance, motionProgress, beatPopScale;
         public bool held, armed, recovering, motionReady;
         public bool inputPressed, usingGamepad, english, hasNextDirection;
         public string exitHint;
@@ -150,7 +150,8 @@ public sealed class CurtainGameplayUI : MonoBehaviour
         if (playerHud == null) return;
         bool worldGrab = cue.curtainVisual != null && cue.curtainVisual.IsReady && view != null;
         if (worldGrab) curtainPosition = cue.curtainVisual.GrabWorldPosition;
-        actionVisual.localScale = Vector3.one * (worldGrab ? clothGhostScale : 1f);
+        actionVisual.localScale = Vector3.one * (worldGrab ? clothGhostScale : 1f) *
+            (cue.kind == CueKind.Tap ? Mathf.Max(1f, cue.beatPopScale) : 1f);
         directionArrow.rectTransform.localScale = actionVisual.localScale;
         targetVisual.localScale = nextVisual.localScale = Vector3.one * (worldGrab ? clothTargetScale : 1f);
         if (visible && view != null && view.WorldToViewportPoint(curtainPosition).z <= 0f) visible = false;
@@ -158,6 +159,8 @@ public sealed class CurtainGameplayUI : MonoBehaviour
         if (!visible) { ClearPlayerFeedback(); return; }
 
         bool manual = cue.kind == CueKind.Tap || cue.kind == CueKind.Direction || cue.kind == CueKind.Hold;
+        bool inWindow = manual && !cue.recovering && Mathf.Abs(cue.beatsToTarget) <= cue.tolerance;
+        Color beatYellow = RhythmAccent.CueWindowColor;
         bool directional = cue.kind == CueKind.Direction;
         bool dragging = directional && cue.held && !cue.recovering;
         float progress = dragging ? Mathf.Clamp01(cue.motionProgress) : 0f;
@@ -177,16 +180,20 @@ public sealed class CurtainGameplayUI : MonoBehaviour
 
         bool pressed = cue.inputPressed && !cue.recovering;
         ghostImage.sprite = pressed || !manual ? ghostWhite : ghostBlack;
-        ghostImage.color = new Color(1f, 1f, 1f, cue.recovering ? 0.6f : 1f);
+        ghostImage.color = cue.kind == CueKind.Tap && inWindow ? beatYellow
+            : new Color(1f, 1f, 1f, cue.recovering ? 0.6f : 1f);
         bool showWord = manual && !dragging;
         actionLabel.gameObject.SetActive(showWord && !cue.usingGamepad);
         mouseImage.gameObject.SetActive(showWord && !cue.usingGamepad);
         deviceLabel.gameObject.SetActive(manual && cue.usingGamepad);
         actionLabel.sprite = cue.kind == CueKind.Tap ? (cue.english ? tapEnglish : tapChinese)
             : (cue.english ? holdEnglish : holdChinese);
+        actionLabel.color = cue.kind == CueKind.Tap && inWindow ? beatYellow : Color.white;
         actionLabel.rectTransform.sizeDelta = new Vector2(cue.kind == CueKind.Tap && !cue.english ? 42f : 90f, 42f);
         mouseImage.sprite = pressed ? mousePressed : mouseIdle;
+        mouseImage.color = cue.kind == CueKind.Tap && inWindow ? beatYellow : Color.white;
         PutText(deviceLabel, cue.kind == CueKind.Tap ? "A" : "RT");
+        deviceLabel.color = cue.kind == CueKind.Tap && inWindow ? beatYellow : Color.white;
         deviceLabel.rectTransform.anchoredPosition = new Vector2(-4f, dragging ? -87f : -40f);
 
         Vector2 direction = (destination - origin).normalized;
@@ -206,10 +213,9 @@ public sealed class CurtainGameplayUI : MonoBehaviour
         ghostBody.localRotation = Quaternion.Euler(0f, 0f, dragging ? -direction.x * ghostLeanDegrees * Mathf.Sin(progress * Mathf.PI) : 0f);
         ghostBody.localScale = new Vector3(directional && direction.x > 0f ? -1f : 1f, 1f, 1f);
         float phase = 1f - Mathf.Clamp01(cue.beatsToTarget);
-        bool inWindow = Mathf.Abs(cue.beatsToTarget) <= cue.tolerance;
         timingRing.gameObject.SetActive(manual && !dragging);
         timingRing.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.42f, 1f, phase);
-        timingRing.color = new Color(1f, 1f, 1f, cue.recovering ? 0.3f : inWindow ? 1f : 0.78f);
+        timingRing.color = inWindow ? beatYellow : new Color(1f, 1f, 1f, cue.recovering ? 0.3f : 0.78f);
         currentTargetRing.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.35f, 1f, phase);
         currentTargetRing.color = new Color(1f, 1f, 1f, inWindow ? 1f : 0.8f);
 

@@ -75,6 +75,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   moveSpeed: 4.5
+  walkBoundaryPadding: 10
   hoverHeight: 0.9
   probeAbove: 2.5
   probeDepth: 6
@@ -84,6 +85,10 @@ MonoBehaviour:
   maxVerticalSpeed: 5
   snapDistance: 2.5
   floorRoots: []
+  flightCeiling: {fileID: 0}
+  flightTapStep: 0.65
+  flightHoldSpeed: 3.2
+  flightHoldDelay: 0.16
 --- !u!114 &6861655866784271944
 MonoBehaviour:
   m_ObjectHideFlags: 0

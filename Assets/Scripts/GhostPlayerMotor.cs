@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,6 +10,8 @@ public sealed class GhostPlayerMotor : MonoBehaviour
 {
     [Header("Movement")]
     [SerializeField, Min(0f)] float moveSpeed = 4.5f;
+    [Tooltip("Extra walking distance beyond the marked floor's horizontal bounds, in world units.")]
+    [SerializeField, Min(0f)] float walkBoundaryPadding = 10f;
 
     [Header("Floating floor follow")]
     [Tooltip("Player root height above the floor. Raise this to make the ghost float higher; also gives the controller more clearance over stair edges.")]
@@ -28,6 +31,15 @@ public sealed class GhostPlayerMotor : MonoBehaviour
     [Tooltip("Optional floor roots. Empty: uses GhostFloorSurface markers, then the legacy generated/imported root names.")]
     [SerializeField] Transform[] floorRoots = null;
 
+    [Header("Creative flight")]
+    [Tooltip("World-space height of this scene's hight marker is the flight ceiling. Automatically found by name when unassigned.")]
+    [SerializeField] Transform flightCeiling;
+    [Tooltip("Distance moved instantly when a short press is released.")]
+    [SerializeField, Min(0.05f)] float flightTapStep = 0.65f;
+    [Tooltip("Continuous flight speed while a key is held, in world units per second.")]
+    [SerializeField, Min(0.1f)] float flightHoldSpeed = 3.2f;
+    [SerializeField, Min(0f)] float flightHoldDelay = 0.16f;
+
     CharacterController controller;
     readonly HashSet<Collider> floorColliders = new HashSet<Collider>();
     readonly HashSet<Collider> ignoredColliders = new HashSet<Collider>();
@@ -36,8 +48,18 @@ public sealed class GhostPlayerMotor : MonoBehaviour
     float nextCollisionRefresh;
     float verticalVelocity;
     float nextScanAt;
+    float nextCeilingScanAt;
     bool hasFloor;
+    bool hasWalkBounds;
+    Bounds walkBounds;
     float surfaceHeight;
+    float flightTargetY;
+    float flightHeldTime;
+    int lastFlightInputFrame = -1;
+    int flightInputDirection;
+    bool flightActive;
+    bool continuousFlight;
+    bool warnedMissingCeiling;
 
     public float MoveSpeed { get { return moveSpeed; } }
     public CharacterController Controller { get { if (controller == null) controller = GetComponent<CharacterController>(); return controller; } }
@@ -59,6 +81,7 @@ public sealed class GhostPlayerMotor : MonoBehaviour
         // One scan per scene load; a failed scan (floor streamed in later) is retried lazily.
         if (ScanFloor()) SnapToFloor();
         else nextScanAt = Time.time + 1f;
+        ResolveFlightCeiling();
         RefreshCollisionPairs();
     }
 
@@ -87,9 +110,76 @@ public sealed class GhostPlayerMotor : MonoBehaviour
         return flags;
     }
 
+    /// <summary>A short press steps on release; a held key moves continuously after the delay.</summary>
+    public void SetFlightInput(bool ascend, bool descend, float deltaTime)
+    {
+        if (lastFlightInputFrame != Time.frameCount - 1)
+        {
+            flightInputDirection = 0;
+            flightHeldTime = 0f;
+            continuousFlight = false;
+        }
+        lastFlightInputFrame = Time.frameCount;
+        int direction = ascend == descend ? 0 : ascend ? 1 : -1;
+        if (direction != flightInputDirection)
+        {
+            if (flightInputDirection != 0 && !continuousFlight)
+                ApplyFlightTap(flightInputDirection);
+            flightHeldTime = 0f;
+            continuousFlight = false;
+        }
+        flightInputDirection = direction;
+        if (direction == 0) return;
+
+        float previousHeldTime = flightHeldTime;
+        flightHeldTime += Mathf.Max(0f, deltaTime);
+        if (flightHeldTime < flightHoldDelay) return;
+        continuousFlight = true;
+        float movingTime = flightHeldTime - Mathf.Max(previousHeldTime, flightHoldDelay);
+        SetFlightTarget(direction, flightHoldSpeed * movingTime);
+    }
+
+    void ApplyFlightTap(int direction)
+    {
+        if (!TryGetFlightLimits(direction, out float minimum, out float maximum)) return;
+        float target = Mathf.Clamp(transform.position.y + direction * flightTapStep, minimum, maximum);
+        verticalVelocity = 0f;
+        MoveVertical(target - transform.position.y);
+        flightTargetY = transform.position.y;
+        flightActive = flightTargetY > minimum + 0.02f;
+    }
+
+    void SetFlightTarget(int direction, float distance)
+    {
+        if (!TryGetFlightLimits(direction, out float minimum, out float maximum)) return;
+        flightTargetY = Mathf.Clamp(transform.position.y + direction * distance, minimum, maximum);
+        flightActive = flightTargetY > minimum + 0.001f || transform.position.y > minimum + 0.02f;
+    }
+
+    bool TryGetFlightLimits(int direction, out float minimum, out float maximum)
+    {
+        minimum = hasFloor ? surfaceHeight + hoverHeight : transform.position.y;
+        if (flightCeiling == null) ResolveFlightCeiling();
+        if (flightCeiling == null && direction > 0)
+        {
+            if (!warnedMissingCeiling)
+            {
+                Debug.LogWarning("Flight needs a scene object named hight to set its maximum height.", this);
+                warnedMissingCeiling = true;
+            }
+            maximum = minimum;
+            return false;
+        }
+        maximum = flightCeiling == null ? Mathf.Max(minimum, transform.position.y)
+            : Mathf.Max(minimum, flightCeiling.position.y);
+        return true;
+    }
+
     /// <summary>Explicit scene arrival/return only. Ordinary movement must always use Move.</summary>
     public void Teleport(Vector3 destination)
     {
+        flightActive = false;
+        flightTargetY = destination.y;
         bool wasEnabled = Controller.enabled;
         Controller.enabled = false;
         transform.position = destination;
@@ -100,6 +190,15 @@ public sealed class GhostPlayerMotor : MonoBehaviour
         RefreshCollisionPairs();
     }
 
+    /// <summary>Place an authored opening pose exactly, then keep that height above the local floor during movement.</summary>
+    public void TeleportMatchingFloorHeight(Vector3 destination)
+    {
+        if (floorColliders.Count == 0) ScanFloor();
+        if (TryProbeSurface(destination, out float floor))
+            hoverHeight = Mathf.Max(0.01f, destination.y - floor);
+        Teleport(destination);
+    }
+
     /// <summary>Instantly places the root at hover height over the floor beneath it. No-op when no floor is under it.</summary>
     public bool SnapToFloor()
     {
@@ -107,7 +206,28 @@ public sealed class GhostPlayerMotor : MonoBehaviour
         if (!TryProbeSurface(transform.position, out surface)) return false;
         surfaceHeight = surface;
         SetRootHeight(surface + hoverHeight);
+        flightActive = false;
+        flightTargetY = surface + hoverHeight;
         return true;
+    }
+
+    void ResolveFlightCeiling()
+    {
+        if (flightCeiling != null || Time.time < nextCeilingScanAt) return;
+        nextCeilingScanAt = Time.time + 1f;
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            foreach (Transform candidate in root.GetComponentsInChildren<Transform>(true))
+                if (string.Equals(candidate.name, "hight", StringComparison.OrdinalIgnoreCase))
+                {
+                    flightCeiling = candidate;
+                    warnedMissingCeiling = false;
+                    // The cube is a height marker, so keep it visible in the editor but not during play.
+                    foreach (Renderer renderer in candidate.GetComponentsInChildren<Renderer>(true))
+                        renderer.enabled = false;
+                    foreach (Collider collider in candidate.GetComponentsInChildren<Collider>(true))
+                        collider.enabled = false;
+                    return;
+                }
     }
 
     /// <summary>Floor surface under an arbitrary point, using the same probe and filters as the follow.</summary>
@@ -124,8 +244,28 @@ public sealed class GhostPlayerMotor : MonoBehaviour
         int steps = Mathf.Max(1, Mathf.CeilToInt(displacement.magnitude / 0.2f));
         Vector3 step = displacement / steps;
         CollisionFlags flags = CollisionFlags.None;
-        for (int i = 0; i < steps; i++) flags |= Controller.Move(step);
+        for (int i = 0; i < steps; i++)
+        {
+            Vector3 allowedStep = step;
+            if (hasWalkBounds)
+            {
+                Vector3 position = transform.position;
+                allowedStep.x = ClampWalkStep(position.x, step.x,
+                    walkBounds.min.x - walkBoundaryPadding, walkBounds.max.x + walkBoundaryPadding);
+                allowedStep.z = ClampWalkStep(position.z, step.z,
+                    walkBounds.min.z - walkBoundaryPadding, walkBounds.max.z + walkBoundaryPadding);
+            }
+            flags |= Controller.Move(allowedStep);
+        }
         return flags;
+    }
+
+    static float ClampWalkStep(float position, float step, float minimum, float maximum)
+    {
+        // A teleport may start outside the bounds; let the player walk back in without snapping.
+        if (position < minimum) return Mathf.Max(0f, step);
+        if (position > maximum) return Mathf.Min(0f, step);
+        return Mathf.Clamp(position + step, minimum, maximum) - position;
     }
 
     void FollowFloor(float deltaTime)
@@ -137,13 +277,27 @@ public sealed class GhostPlayerMotor : MonoBehaviour
         }
         if (deltaTime <= 0f) return;
         float surface;
-        if (!TryProbeSurface(transform.position, out surface)) return;
+        Vector3 probePosition = transform.position;
+        if (flightActive || transform.position.y > surfaceHeight + hoverHeight + 0.02f)
+            probePosition.y = surfaceHeight + hoverHeight;
+        if (!TryProbeSurface(probePosition, out surface)) return;
         surfaceHeight = surface;
 
-        float target = surface + hoverHeight;
+        float minimum = surface + hoverHeight;
+        if (!flightActive) flightTargetY = minimum;
+        else
+        {
+            float maximum = flightCeiling == null ? minimum : Mathf.Max(minimum, flightCeiling.position.y);
+            flightTargetY = Mathf.Clamp(flightTargetY, minimum, maximum);
+            if (flightTargetY <= minimum + 0.001f && transform.position.y <= minimum + 0.02f)
+                flightActive = false;
+        }
+        float target = flightActive ? flightTargetY : minimum;
         float current = transform.position.y;
-        if (Mathf.Abs(target - current) > snapDistance) { SetRootHeight(target); return; }
-        float next = Mathf.SmoothDamp(current, target, ref verticalVelocity, followSmoothTime, maxVerticalSpeed, deltaTime);
+        if (!flightActive && Mathf.Abs(target - current) > snapDistance) { SetRootHeight(target); return; }
+        float next = flightActive
+            ? Mathf.MoveTowards(current, target, flightHoldSpeed * deltaTime)
+            : Mathf.SmoothDamp(current, target, ref verticalVelocity, followSmoothTime, maxVerticalSpeed, deltaTime);
         MoveVertical(next - current);
     }
 
@@ -220,6 +374,7 @@ public sealed class GhostPlayerMotor : MonoBehaviour
     bool ScanFloor()
     {
         floorColliders.Clear();
+        hasWalkBounds = false;
         // Floor is declared, never guessed per-collider: inspector references, then GhostFloorSurface
         // markers, then the legacy generated/imported root names. Walls are simply not part of it.
         List<Transform> roots = GhostFloorSurface.ResolveRoots(gameObject.scene, floorRoots);
@@ -234,6 +389,12 @@ public sealed class GhostPlayerMotor : MonoBehaviour
                 if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy) continue;
                 if (collider.transform.IsChildOf(transform)) continue;
                 floorColliders.Add(collider);
+                if (hasWalkBounds) walkBounds.Encapsulate(collider.bounds);
+                else
+                {
+                    walkBounds = collider.bounds;
+                    hasWalkBounds = true;
+                }
             }
         }
         hasFloor = floorColliders.Count > 0;

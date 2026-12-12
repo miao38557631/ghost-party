@@ -10,6 +10,9 @@ namespace GhostParty.LevelWhitebox
         [Header("Gameplay edge turn")]
         [Range(0f, 90f)] public float leftTurnDegrees = 30f;
         [Range(0f, 90f)] public float rightTurnDegrees = 30f;
+        [Tooltip("Seconds to turn from the center view to a full side view.")]
+        [InspectorName("左右转向时长（秒）")]
+        [Min(0.1f)] public float edgeTurnDuration = 2.4f;
         Vector3 overviewPosition;
         Quaternion overviewRotation;
         Camera view;

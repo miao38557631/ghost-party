@@ -90,7 +90,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   skeletonDataAsset: {fileID: 11400000, guid: f0bec5d964945504e963249c1cbadfe5, type: 2}
-  initialSkinName: 
+  initialSkinName: npc1
   initialFlipX: 0
   initialFlipY: 0
   meshSettings:

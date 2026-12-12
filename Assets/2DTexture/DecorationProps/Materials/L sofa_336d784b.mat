@@ -23,6 +23,10 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _GhostEmissionMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: 336d784bd6647c840a3efc6ab45e24c4, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -38,8 +42,15 @@ Material:
     - _CultSoftness: 0.09
     - _Cutoff: 0.5
     - _GhostCutawayEnabled: 0
+    - _GhostEmissionEnabled: 0
     - _GhostSourceShader: 0
     - _GhostWallTop: 10000
+    - _IndirectStrength: 0.25
+    - _LocalLightStrength: 0.35
+    - _MoebiusDarkThreshold: 0.34
+    - _MoebiusInkWidth: 2
+    - _MoebiusLightThreshold: 0.68
+    - _MoebiusSoftness: 0.012
     - _OutlinePixels: 1.75
     - _SableSoftness: 0.025
     - _SableThreshold: 0.46
@@ -47,11 +58,17 @@ Material:
     - _ShadeMinBrightness: 0.72
     - _ShadeThreshold: 0.58
     - _ToonLook: 2
+    - _WallUniformBase: 0
     m_Colors:
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _Color: {r: 0.91509426, g: 0.97739, b: 1, a: 1}
     - _CultDeepTint: {r: 0.69, g: 0.56999993, b: 0.73, a: 1}
     - _CultLightTint: {r: 1, g: 0.95, b: 0.85, a: 1}
     - _CultShadowTint: {r: 0.78, g: 0.61, b: 0.76, a: 1}
+    - _GhostEmissionColor: {r: 0.4, g: 0.4, b: 0.4, a: 1}
+    - _MoebiusInkColor: {r: 0.15999997, g: 0.24999997, b: 0.31999996, a: 1}
+    - _MoebiusLightTint: {r: 1, g: 0.96, b: 0.8399999, a: 1}
+    - _MoebiusMidTint: {r: 0.89, g: 0.77, b: 0.67, a: 1}
+    - _MoebiusShadowTint: {r: 0.47999996, g: 0.69, b: 0.73, a: 1}
     - _OutlineColor: {r: 0.11999995, g: 0.079999976, b: 0.15999997, a: 1}
     - _SableLightTint: {r: 1, g: 0.97999996, b: 0.94, a: 1}
     - _SableShadowTint: {r: 0.78, g: 0.8, b: 0.88, a: 1}

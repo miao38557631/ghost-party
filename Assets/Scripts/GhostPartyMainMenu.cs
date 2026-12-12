@@ -10,6 +10,7 @@ public sealed class GhostPartyMainMenu : MonoBehaviour, IPointerEnterHandler, IP
     IPointerDownHandler, IPointerUpHandler
 {
     public const string ScenePath = "Assets/Scenes/MainMenuScene.unity";
+    const string FirstFloorScenePath = "Assets/LevelWhitebox/Scenes/Level01_FirstFloor.unity";
 
     static readonly Color HoverColor = new Color(1f, .74f, .17f, .9f);
     static readonly Color PressColor = new Color(.37f, .13f, .25f, .8f);
@@ -95,13 +96,13 @@ public sealed class GhostPartyMainMenu : MonoBehaviour, IPointerEnterHandler, IP
         startButton.interactable = false;
         audioSource.Stop();
         audioSource.PlayOneShot(clickSound, .65f);
-        StartCoroutine(PlayOpening());
+        StartCoroutine(EnterFirstFloor());
     }
 
-    IEnumerator PlayOpening()
+    IEnumerator EnterFirstFloor()
     {
         yield return new WaitForSecondsRealtime(clickSound.length + .035f);
-        SceneManager.LoadSceneAsync(GhostPartyOpening.ScenePath);
+        SceneManager.LoadSceneAsync(FirstFloorScenePath);
     }
 
     static AudioClip CreateTone(string title, float seconds, float startHz, float endHz)

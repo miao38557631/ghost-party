@@ -1,6 +1,10 @@
 # 别在这儿蹦跶 · Ghost Party
 
-Unity 客厅窗帘恶作剧原型。当前使用运行时生成的临时场景、演出与 BGM。
+Unity 节拍恶作剧原型。现在从主菜单进入一楼杂物间教学，开门后探索一楼并进行窗帘恶作剧；旧的 OpeningScene、TutorialScene 和 SampleScene 仍保留供开发对照。
+
+## 最新更新（2026-12-12）
+
+主菜单的 Start 现直接进入 `Level01_FirstFloor`：先卡拍敲开棺材，再在杂物间找到门，按 E 附体门把手、向左下拖动并卡拍开门。更新还包括一楼场景与灯光资源、玩家升降、NPC 窗帘反馈、可选墙面和装饰透明度、道具节拍缩放与 Spot Light 节拍换色。具体改动和待验证项见 [本次更新记录](Docs/Updates/2026-12-12.md)。
 
 当前讨论确定的目标流程见 [基础玩法与窗帘 v1.4](Docs/基础玩法与窗帘_v1.4.md)：连续三拍点窗、NPC 靠近期间点窗帘让鬼飞入（靠近不计拍）、两拍首抽、客人转晕冒星星（也不计拍）、两组左右连抽、蓄力抽飞。下方“旧版试玩记录”仅保留历史操作说明；当前补丁以游戏中的操作提示为准，仍未宣称完整实现 v1.4 设计。
 
@@ -10,7 +14,7 @@ Unity 客厅窗帘恶作剧原型。当前使用运行时生成的临时场景�
 2. **首次打开 Unity 前**，在仓库根目录运行 `powershell -ExecutionPolicy Bypass -File .\Tools\Setup-Local.ps1`。这会生成被 Git 忽略的本地 UOS 加密密钥；已有密钥不会被覆盖。
 3. 用 Unity Hub 打开仓库根目录，使用 **Unity 2022.3.62f2c1**。
 4. 等待 Unity 还原 Packages 和导入资源。内置 UOS Launcher 包从 cnb.cool 获取，需要能访问该地址及 Unity 包源。
-5. 推荐打开 `Assets/LevelWhitebox/Scenes/Level01_FirstFloor.unity`，点击 Play；旧原型场景 `Assets/Scenes/SampleScene.unity` 仍保留。
+5. 打开 `Assets/Scenes/MainMenuScene.unity`，点击 Play，再按 Start 进入一楼杂物间；也可直接打开 `Assets/LevelWhitebox/Scenes/Level01_FirstFloor.unity` 测试。旧原型场景 `Assets/Scenes/SampleScene.unity` 仍保留。
 
 工程使用内置渲染管线，输入采用 Input System 1.7.0 + 旧 Input Manager（Both）。游戏键鼠和 Xbox 手柄由 `Assets/Scripts/GhostInput.cs` 统一适配，原有键鼠 UI 继续使用 StandaloneInputModule；主要玩法逻辑位于 `Assets/Scripts/GhostPartyPrototype.cs`。
 

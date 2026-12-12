@@ -5,30 +5,20 @@ Shader "GhostParty/WallOcclusionTransparent"
         _MainTex ("Wall Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1, 1, 1, 0.3)
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.5
+        [Header(Emission)]
+        [Toggle(_GHOST_EMISSION)] _GhostEmissionEnabled ("Emission", Float) = 0
+        [HDR] _GhostEmissionColor ("Emission Color", Color) = (0.4, 0.4, 0.4, 1)
+        [NoScaleOffset] _GhostEmissionMap ("Emission Mask", 2D) = "white" {}
     }
     SubShader
     {
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
         Cull Off
         ZWrite Off
-
-        // Capture the scene once, before any faded wall draws. Every overlapping
-        // section then composites against the same image instead of stacking alpha.
-        GrabPass { "_GhostWallBackdrop" }
+        Blend SrcAlpha OneMinusSrcAlpha
 
         Pass
         {
-            // All faded wall sections share one screen-space coverage mask.
-            // The first section draws at 30%; later sections cannot darken the same pixel.
-            Stencil
-            {
-                Ref 128
-                ReadMask 128
-                WriteMask 128
-                Comp NotEqual
-                Pass Replace
-            }
-
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -44,21 +34,21 @@ Shader "GhostParty/WallOcclusionTransparent"
             {
                 float4 vertex : SV_POSITION;
                 float2 uv : TEXCOORD0;
-                float4 grabPos : TEXCOORD1;
             };
 
             sampler2D _MainTex;
-            sampler2D _GhostWallBackdrop;
+            sampler2D _GhostEmissionMap;
             float4 _MainTex_ST;
             fixed4 _Color;
             half _Cutoff;
+            half _GhostEmissionEnabled;
+            half4 _GhostEmissionColor;
 
             v2f vert(appdata input)
             {
                 v2f output;
                 output.vertex = UnityObjectToClipPos(input.vertex);
                 output.uv = TRANSFORM_TEX(input.uv, _MainTex);
-                output.grabPos = ComputeGrabScreenPos(output.vertex);
                 return output;
             }
 
@@ -66,17 +56,9 @@ Shader "GhostParty/WallOcclusionTransparent"
             {
                 fixed4 wall = tex2D(_MainTex, input.uv) * _Color;
                 clip(wall.a - _Cutoff * _Color.a);
-                fixed3 backdrop = tex2Dproj(_GhostWallBackdrop, UNITY_PROJ_COORD(input.grabPos)).rgb;
-                fixed3 result = lerp(backdrop, wall.rgb, wall.a);
-
-                // The upper room wall has dark empty space behind it, while lower
-                // walls have a pink floor. Lift only dark backdrops toward the
-                // wall's own color so the same fade does not turn gray overhead.
-                fixed luminance = dot(backdrop, fixed3(0.2126, 0.7152, 0.0722));
-                fixed darkBackdrop = saturate((0.45 - luminance) / 0.35);
-                fixed3 pinkFloor = wall.rgb * fixed3(0.72, 0.62, 0.68);
-                result = lerp(result, max(result, pinkFloor), darkBackdrop * 0.8);
-                return fixed4(result, 1);
+                wall.rgb += tex2D(_GhostEmissionMap, input.uv).rgb *
+                    _GhostEmissionColor.rgb * step(0.5h, _GhostEmissionEnabled);
+                return wall;
             }
             ENDCG
         }

@@ -19,6 +19,7 @@ public sealed class NpcGroundContact : MonoBehaviour
 
     Renderer artworkRenderer;
     float lowestLocalBottom = float.PositiveInfinity;
+    bool hasGrounded;
     bool warnedMissingFloor;
 
     public float GroundOffset { get { return groundOffset; } set { groundOffset = value; } }
@@ -29,6 +30,7 @@ public sealed class NpcGroundContact : MonoBehaviour
         groundOffset = offset;
         artworkRenderer = null;
         lowestLocalBottom = float.PositiveInfinity;
+        hasGrounded = false;
     }
 
     void LateUpdate()
@@ -65,7 +67,10 @@ public sealed class NpcGroundContact : MonoBehaviour
         // while the lowest pose is the one actually touching it.
         float targetY = floorY + groundOffset - lowestLocalBottom;
         Vector3 position = artwork.position;
-        position.y = Mathf.Lerp(position.y, targetY, 1f - Mathf.Exp(-adaptSpeed * Time.deltaTime));
+        position.y = hasGrounded
+            ? Mathf.Lerp(position.y, targetY, 1f - Mathf.Exp(-adaptSpeed * Time.deltaTime))
+            : targetY;
         artwork.position = position;
+        hasGrounded = true;
     }
 }
